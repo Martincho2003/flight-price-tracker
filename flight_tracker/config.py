@@ -92,7 +92,8 @@ class AppConfig:
     """Top-level application configuration."""
 
     origin: str = "SOF"
-    max_price_eur: float = 50.0
+    max_price_eur: float = 40.0
+    max_price_by_country_eur: dict[str, float] = field(default_factory=dict)
     min_days_ahead: int = 3
     lookahead_days: int = 180
     direct_only: bool = True
@@ -101,6 +102,14 @@ class AppConfig:
     notifications: NotificationsConfig = field(default_factory=NotificationsConfig)
     schedule: ScheduleConfig = field(default_factory=ScheduleConfig)
     providers: ProvidersConfig = field(default_factory=ProvidersConfig)
+
+    def max_price_for_country(self, country: str | None) -> float:
+        """Return the round-trip EUR ceiling for a destination country (or the default)."""
+        if country:
+            override = self.max_price_by_country_eur.get(country.strip().lower())
+            if override is not None:
+                return override
+        return self.max_price_eur
 
 
 def _load_provider_cfg(raw: dict[str, Any] | None, defaults: ProviderConfig) -> ProviderConfig:
@@ -158,10 +167,16 @@ def load_config(config_path: str | Path = "config.yaml") -> AppConfig:
     )
 
     excluded = {str(x).strip().upper() for x in (raw.get("excluded_destinations") or []) if str(x).strip()}
+    country_limits = {
+        str(k).strip().lower(): float(v)
+        for k, v in (raw.get("max_price_by_country_eur") or {}).items()
+        if str(k).strip()
+    }
 
     return AppConfig(
         origin=str(raw.get("origin", "SOF")).strip().upper(),
-        max_price_eur=float(raw.get("max_price_eur", 50.0)),
+        max_price_eur=float(raw.get("max_price_eur", 40.0)),
+        max_price_by_country_eur=country_limits,
         min_days_ahead=int(raw.get("min_days_ahead", 3)),
         lookahead_days=int(raw.get("lookahead_days", 180)),
         direct_only=bool(raw.get("direct_only", True)),

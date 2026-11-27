@@ -1,5 +1,7 @@
 origin: "SOF"
-max_price_eur: 50.0
+max_price_eur: 40.0
+max_price_by_country_eur:
+  Spain: 50.0
 min_days_ahead: 3
 lookahead_days: 180
 direct_only: true

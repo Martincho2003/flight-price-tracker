@@ -9,7 +9,7 @@ from flight_tracker.classifier import (
     pair_mixed_carriers,
     process_offers,
 )
-from flight_tracker.config import GoodTimesConfig
+from flight_tracker.config import GoodTimesConfig, load_config
 from flight_tracker.models import AirportInfo, DealCategory, FlightLeg, RoundTripOffer
 
 
@@ -195,6 +195,63 @@ class TestClassifier(unittest.TestCase):
         )
         all_late.inbound.alt_departure_times = ["21:50"]
         self.assertEqual(classify_offer(all_late, self.cfg), DealCategory.VERY_GOOD)
+
+    def test_country_price_override_for_spain(self) -> None:
+        cfg = load_config("config.yaml")
+        self.assertEqual(cfg.max_price_eur, 40.0)
+        self.assertEqual(cfg.max_price_for_country("Spain"), 50.0)
+        self.assertEqual(cfg.max_price_for_country("Italy"), 40.0)
+
+        italy_over = _make_offer(
+            datetime(2026, 12, 4, 7, 0),
+            datetime(2026, 12, 6, 20, 0),
+            46.0,
+            self.ryanair_url,
+        )
+        italy_ok = _make_offer(
+            datetime(2026, 12, 4, 7, 0),
+            datetime(2026, 12, 6, 20, 0),
+            39.0,
+            self.ryanair_url,
+        )
+        spain_ok = _make_offer(
+            datetime(2026, 12, 4, 7, 0),
+            datetime(2026, 12, 6, 20, 0),
+            46.0,
+            self.ryanair_url,
+        )
+        spain_ok.outbound.destination = "BCN"
+        spain_ok.inbound.origin = "BCN"
+        spain_ok.destination_info = AirportInfo("BCN", "Barcelona", "Barcelona", "Spain")
+
+        res = process_offers(
+            [italy_over, italy_ok, spain_ok],
+            cfg.good_times,
+            cfg.max_price_eur,
+            max_price_by_country_eur=cfg.max_price_by_country_eur,
+        )
+        self.assertEqual(len(res), 2)
+        self.assertEqual({(o.destination_info.country, o.total_price_eur) for o in res}, {("Italy", 39.0), ("Spain", 46.0)})
+
+        # Mixed carrier pairing also respects Spain override
+        out_es = _make_leg("Ryanair", "SOF", "BCN", datetime(2026, 12, 4, 7, 0), datetime(2026, 12, 4, 9, 0), 23.0, self.ryanair_url)
+        in_es = _make_leg("Wizz Air", "BCN", "SOF", datetime(2026, 12, 6, 20, 0), datetime(2026, 12, 6, 23, 0), 23.0, "https://www.wizzair.com/en-gb/booking/select-flight/BCN/SOF/2026-12-06/null/1/0/0/null")
+        out_it = _make_leg("Ryanair", "SOF", "BGY", datetime(2026, 12, 4, 7, 0), datetime(2026, 12, 4, 8, 10), 23.0, self.ryanair_url)
+        in_it = _make_leg("Wizz Air", "BGY", "SOF", datetime(2026, 12, 6, 20, 0), datetime(2026, 12, 6, 23, 0), 23.0, "https://www.wizzair.com/en-gb/booking/select-flight/BGY/SOF/2026-12-06/null/1/0/0/null")
+        airports = {
+            "BCN": AirportInfo("BCN", "Barcelona", "Barcelona", "Spain"),
+            "BGY": AirportInfo("BGY", "Bergamo", "Bergamo", "Italy"),
+        }
+        mixed = pair_mixed_carriers(
+            [out_es, out_it],
+            [in_es, in_it],
+            [(date(2026, 12, 4), date(2026, 12, 6))],
+            cfg.max_price_eur,
+            airports,
+            max_price_by_country_eur=cfg.max_price_by_country_eur,
+        )
+        self.assertEqual(len(mixed), 1)
+        self.assertEqual(mixed[0].destination_info.iata, "BCN")
 
 
 if __name__ == "__main__":

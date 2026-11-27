@@ -107,13 +107,18 @@ def run(args: argparse.Namespace) -> int:
     start_date = now_local.date() + timedelta(days=cfg.min_days_ahead)
     end_date = now_local.date() + timedelta(days=cfg.lookahead_days)
     weekend_pairs = generate_weekend_pairs(start_date, end_date)
+    overrides_str = ""
+    if cfg.max_price_by_country_eur:
+        parts = [f"{k.title()}: {v:.2f} EUR" for k, v in sorted(cfg.max_price_by_country_eur.items())]
+        overrides_str = f" ({', '.join(parts)})"
     logger.info(
-        "Търсене от %s за %d уикенд комбинации (%s .. %s), макс. %.2f EUR.",
+        "Търсене от %s за %d уикенд комбинации (%s .. %s), макс. %.2f EUR%s.",
         cfg.origin,
         len(weekend_pairs),
         start_date,
         end_date,
         cfg.max_price_eur,
+        overrides_str,
     )
 
     currency = CurrencyConverter(fetch_live=True)
@@ -161,13 +166,19 @@ def run(args: argparse.Namespace) -> int:
             weekend_pairs=weekend_pairs,
             max_price_eur=cfg.max_price_eur,
             airports=known_airports,
+            max_price_by_country_eur=cfg.max_price_by_country_eur,
         )
         if mixed:
             logger.info("Комбинирани двупосочни оферти с различни авиокомпании: %d", len(mixed))
             all_offers.extend(mixed)
 
-    processed = process_offers(all_offers, cfg.good_times, cfg.max_price_eur)
-    logger.info("Общо валидни уникални уикенд оферти <= %.2f EUR: %d", cfg.max_price_eur, len(processed))
+    processed = process_offers(
+        all_offers,
+        cfg.good_times,
+        cfg.max_price_eur,
+        max_price_by_country_eur=cfg.max_price_by_country_eur,
+    )
+    logger.info("Общо валидни уникални уикенд оферти в бюджета: %d", len(processed))
 
     notifiable = state.filter_notifiable_offers(
         offers=processed,

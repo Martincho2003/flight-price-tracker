@@ -53,12 +53,25 @@ def classify_offer(offer: RoundTripOffer, cfg: GoodTimesConfig) -> DealCategory:
     return DealCategory.NORMAL
 
 
+def _max_price_for_country(
+    country: str | None,
+    default_max: float,
+    overrides: dict[str, float] | None,
+) -> float:
+    if country and overrides:
+        val = overrides.get(country.strip().lower())
+        if val is not None:
+            return val
+    return default_max
+
+
 def pair_mixed_carriers(
     outbound_legs: list[FlightLeg],
     inbound_legs: list[FlightLeg],
     weekend_pairs: list[tuple[date, date]],
     max_price_eur: float,
     airports: dict[str, AirportInfo],
+    max_price_by_country_eur: dict[str, float] | None = None,
 ) -> list[RoundTripOffer]:
     """Combine one-way legs from different airlines to the same airport/city under max_price_eur."""
     valid_pairs = set(weekend_pairs)
@@ -85,12 +98,15 @@ def pair_mixed_carriers(
                         continue
                     if o_leg.price_eur <= 0 or i_leg.price_eur <= 0:
                         continue
-                    total_eur = round(o_leg.price_eur + i_leg.price_eur, 2)
-                    if total_eur <= 0 or total_eur > max_price_eur:
-                        continue
                     dest_info = airports.get(dest) or AirportInfo(
                         iata=dest, name=dest, city=dest, country=""
                     )
+                    dest_max = _max_price_for_country(
+                        dest_info.country, max_price_eur, max_price_by_country_eur
+                    )
+                    total_eur = round(o_leg.price_eur + i_leg.price_eur, 2)
+                    if total_eur <= 0 or total_eur > dest_max:
+                        continue
                     eff_hours = compute_effective_hours(
                         o_leg.arrival_dt, i_leg.departure_dt, dest_info.timezone
                     )
@@ -124,16 +140,20 @@ def process_offers(
     offers: list[RoundTripOffer],
     good_times: GoodTimesConfig,
     max_price_eur: float,
+    max_price_by_country_eur: dict[str, float] | None = None,
 ) -> list[RoundTripOffer]:
     """Filter official URLs & max price, deduplicate, classify, and sort offers."""
     deduped: dict[str, RoundTripOffer] = {}
 
     for offer in offers:
+        dest_max = _max_price_for_country(
+            offer.destination_info.country, max_price_eur, max_price_by_country_eur
+        )
         if (
             offer.outbound.price_eur <= 0
             or offer.inbound.price_eur <= 0
             or offer.total_price_eur <= 0
-            or offer.total_price_eur > max_price_eur
+            or offer.total_price_eur > dest_max
         ):
             continue
         if not offer.booking_urls or not all(

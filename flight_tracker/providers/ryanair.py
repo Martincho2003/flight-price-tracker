@@ -114,6 +114,7 @@ class RyanairProvider(FlightProvider):
                 excluded=config.excluded_destinations,
                 currency=currency,
                 airports=airports,
+                max_price_by_country_eur=config.max_price_by_country_eur,
             )
 
         try:
@@ -198,6 +199,7 @@ class RyanairProvider(FlightProvider):
         excluded: set[str],
         currency: CurrencyConverter,
         airports: dict[str, AirportInfo],
+        max_price_by_country_eur: dict[str, float] | None = None,
     ) -> tuple[list[RoundTripOffer], list[FlightLeg], list[FlightLeg]]:
         offers: list[RoundTripOffer] = []
         out_legs: list[FlightLeg] = []
@@ -292,12 +294,16 @@ class RyanairProvider(FlightProvider):
                 provider=self.name,
             )
 
-            if out_eur <= max_price_eur:
+            dest_max = (max_price_by_country_eur or {}).get(
+                dest_info.country.strip().lower(), max_price_eur
+            )
+
+            if out_eur <= dest_max:
                 out_legs.append(out_leg)
-            if in_eur <= max_price_eur:
+            if in_eur <= dest_max:
                 in_legs.append(in_leg)
 
-            if total_eur <= max_price_eur:
+            if total_eur <= dest_max:
                 eff_hours = compute_effective_hours(out_arr, in_dep, dest_info.timezone)
                 rt_url = ryanair_roundtrip_booking_url(origin, dest_iata, out_date, in_date)
                 offers.append(

@@ -214,6 +214,7 @@ class WizzAirProvider(FlightProvider):
 
             data = resp.json()
             dest_info = airports[dest]
+            dest_max = config.max_price_for_country(dest_info.country)
             est_dur = estimate_flight_duration_minutes(
                 origin_coords[0], origin_coords[1], dest_info.lat, dest_info.lon
             )
@@ -225,7 +226,7 @@ class WizzAirProvider(FlightProvider):
                 est_duration=est_dur,
                 currency=currency,
                 good_times=config.good_times,
-                max_price_eur=config.max_price_eur,
+                max_price_eur=dest_max,
             )
             parsed_in = self._parse_timetable_legs(
                 entries=data.get("returnFlights") or [],
@@ -234,7 +235,7 @@ class WizzAirProvider(FlightProvider):
                 est_duration=est_dur,
                 currency=currency,
                 good_times=config.good_times,
-                max_price_eur=config.max_price_eur,
+                max_price_eur=dest_max,
             )
 
             with lock:
@@ -265,10 +266,11 @@ class WizzAirProvider(FlightProvider):
                     continue
                 if out_leg.price_eur <= 0 or in_leg.price_eur <= 0:
                     continue
-                total_eur = round(out_leg.price_eur + in_leg.price_eur, 2)
-                if total_eur <= 0 or total_eur > config.max_price_eur:
-                    continue
                 dest_info = airports[dest]
+                dest_max = config.max_price_for_country(dest_info.country)
+                total_eur = round(out_leg.price_eur + in_leg.price_eur, 2)
+                if total_eur <= 0 or total_eur > dest_max:
+                    continue
                 eff_hours = compute_effective_hours(out_leg.arrival_dt, in_leg.departure_dt, dest_info.timezone)
                 rt_url = wizzair_roundtrip_booking_url(config.origin, dest, out_d, in_d)
                 offers.append(
