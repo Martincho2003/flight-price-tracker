@@ -1,0 +1,59 @@
+origin: "SOF"
+max_price_eur: 50.0
+min_days_ahead: 3
+lookahead_days: 180
+direct_only: true
+excluded_destinations: []
+
+# Валидни уикенд комбинации: (ден на тръгване -> ден на връщане), 2 или 3 нощувки,
+# задължително включващи събота и неделя + 1-2 работни дни.
+weekend_combinations:
+  - outbound_weekday: 3 # Четвъртък
+    inbound_weekday: 6  # Неделя
+    nights: 3
+  - outbound_weekday: 4 # Петък
+    inbound_weekday: 6  # Неделя
+    nights: 2
+  - outbound_weekday: 4 # Петък
+    inbound_weekday: 0  # Понеделник
+    nights: 3
+  - outbound_weekday: 5 # Събота
+    inbound_weekday: 0  # Понеделник
+    nights: 2
+  - outbound_weekday: 5 # Събота
+    inbound_weekday: 1  # Вторник
+    nights: 3
+
+good_times:
+  outbound_early_start: "05:00"
+  outbound_early_end: "10:00"
+  friday_evening_start: "17:00"
+  friday_evening_end: "23:59"
+  return_late_start: "17:00"
+  return_late_end: "23:59"
+
+notifications:
+  min_price_drop_eur: 2.0
+  min_price_drop_pct: 5.0
+  state_file: "data/seen_flights.json"
+
+schedule:
+  timezone: "Europe/Sofia"
+  target_hours: [8, 10, 18, 21]
+  delay_tolerance_minutes: 0
+
+providers:
+  combine_mixed_carriers: true
+  ryanair:
+    enabled: true
+    max_workers: 4
+    request_delay_sec: 0.05
+    timeout_sec: 15
+  wizzair:
+    enabled: true
+    max_workers: 1
+    request_delay_sec: 0.35
+    timeout_sec: 15
+    chunk_days: 40
+  google_flights:
+    enabled: false
