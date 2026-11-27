@@ -55,6 +55,10 @@ class ProviderConfig:
     enabled: bool = True
     max_workers: int = 4
     request_delay_sec: float = 0.1
+    request_jitter_sec: float = 0.0
+    rate_limit_backoff_sec: float = 25.0
+    max_rate_limit_retries: int = 2
+    max_rate_limit_pauses: int = 6
     timeout_sec: int = 15
     chunk_days: int = 40
 
@@ -69,7 +73,14 @@ class ProvidersConfig:
     )
     wizzair: ProviderConfig = field(
         default_factory=lambda: ProviderConfig(
-            enabled=True, max_workers=1, request_delay_sec=0.35, chunk_days=40
+            enabled=True,
+            max_workers=1,
+            request_delay_sec=0.9,
+            request_jitter_sec=0.35,
+            rate_limit_backoff_sec=25.0,
+            max_rate_limit_retries=2,
+            max_rate_limit_pauses=6,
+            chunk_days=40,
         )
     )
     google_flights: ProviderConfig = field(default_factory=lambda: ProviderConfig(enabled=False))
@@ -119,6 +130,10 @@ def _load_provider_cfg(raw: dict[str, Any] | None, defaults: ProviderConfig) -> 
         enabled=bool(raw.get("enabled", defaults.enabled)),
         max_workers=int(raw.get("max_workers", defaults.max_workers)),
         request_delay_sec=float(raw.get("request_delay_sec", defaults.request_delay_sec)),
+        request_jitter_sec=float(raw.get("request_jitter_sec", defaults.request_jitter_sec)),
+        rate_limit_backoff_sec=float(raw.get("rate_limit_backoff_sec", defaults.rate_limit_backoff_sec)),
+        max_rate_limit_retries=int(raw.get("max_rate_limit_retries", defaults.max_rate_limit_retries)),
+        max_rate_limit_pauses=int(raw.get("max_rate_limit_pauses", defaults.max_rate_limit_pauses)),
         timeout_sec=int(raw.get("timeout_sec", defaults.timeout_sec)),
         chunk_days=int(raw.get("chunk_days", defaults.chunk_days)),
     )

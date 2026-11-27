@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import logging
+import random
 import re
 import threading
 import time
@@ -170,15 +171,19 @@ class WizzAirProvider(FlightProvider):
         lock = threading.Lock()
         rate_limited = threading.Event()
         consecutive_429 = 0
+        total_pauses = 0
         errors: list[str] = []
 
         def _query_chunk(task: tuple[str, date, date]) -> None:
-            nonlocal consecutive_429
+            nonlocal consecutive_429, total_pauses
             if rate_limited.is_set():
                 return
             dest, c_start, c_end = task
-            if p_cfg.request_delay_sec > 0:
-                time.sleep(p_cfg.request_delay_sec)
+            delay = p_cfg.request_delay_sec + (
+                random.uniform(0.0, p_cfg.request_jitter_sec) if p_cfg.request_jitter_sec > 0 else 0.0
+            )
+            if delay > 0:
+                time.sleep(delay)
 
             payload = {
                 "flightList": [
@@ -200,14 +205,48 @@ class WizzAirProvider(FlightProvider):
                 "childCount": 0,
                 "infantCount": 0,
             }
-            resp = session.post(f"{api_url}/search/timetable", json=payload, timeout=p_cfg.timeout_sec)
-            if resp.status_code in (403, 429, 503) or "rate-limit" in resp.headers:
+
+            resp = None
+            for attempt in range(p_cfg.max_rate_limit_retries + 1):
+                if rate_limited.is_set():
+                    return
+                resp = session.post(
+                    f"{api_url}/search/timetable", json=payload, timeout=p_cfg.timeout_sec
+                )
+                is_rl = resp.status_code in (403, 429, 503) or "rate-limit" in resp.headers
+                if not is_rl:
+                    break
+
+                should_retry = False
                 with lock:
-                    consecutive_429 += 1
-                    if consecutive_429 >= 3:
-                        rate_limited.set()
+                    if (
+                        attempt < p_cfg.max_rate_limit_retries
+                        and total_pauses < p_cfg.max_rate_limit_pauses
+                    ):
+                        total_pauses += 1
+                        should_retry = True
+                    else:
+                        consecutive_429 += 1
+                        if consecutive_429 >= 3 or total_pauses >= p_cfg.max_rate_limit_pauses:
+                            rate_limited.set()
+
+                if should_retry:
+                    wait_sec = p_cfg.rate_limit_backoff_sec * (attempt + 1)
+                    logger.info(
+                        "Wizz Air rate-limit (HTTP %s) за %s (%s..%s); изчакване %.0fs (%d/%d).",
+                        resp.status_code,
+                        dest,
+                        c_start,
+                        c_end,
+                        wait_sec,
+                        total_pauses,
+                        p_cfg.max_rate_limit_pauses,
+                    )
+                    time.sleep(wait_sec)
+                    continue
                 raise RuntimeError(f"HTTP {resp.status_code} (rate-limit/anti-bot)")
 
+            assert resp is not None
             resp.raise_for_status()
             with lock:
                 consecutive_429 = 0
@@ -357,8 +396,10 @@ class WizzAirProvider(FlightProvider):
             if not dest or dest in excluded:
                 continue
             c_meta = by_iata.get(dest) or {}
-            country = str(c_meta.get("countryName") or "")
-            city_name = str(c_meta.get("shortName") or dest)
+            if c_meta.get("isFakeStation"):
+                continue
+            country = str(c_meta.get("countryName") or "").strip()
+            city_name = str(c_meta.get("shortName") or dest).strip()
             known = known_airports.get(dest)
             tz = known.timezone if known and known.timezone else _COUNTRY_TIMEZONES.get(country)
             airports[dest] = AirportInfo(

@@ -5,7 +5,13 @@ max_price_by_country_eur:
 min_days_ahead: 3
 lookahead_days: 180
 direct_only: true
-excluded_destinations: []
+# Далечни маршрути извън Европа, които практически не падат под 40 EUR:
+excluded_destinations:
+  - "AUH" # Abu Dhabi (UAE)
+  - "HRG" # Hurghada (Egypt)
+  - "SSH" # Sharm El Sheikh (Egypt)
+  - "RAK" # Marrakesh (Morocco)
+  - "TLV" # Tel-Aviv (Israel)
 
 # Валидни уикенд комбинации: (ден на тръгване -> ден на връщане), 2 или 3 нощувки,
 # задължително включващи събота и неделя + 1-2 работни дни.
@@ -54,7 +60,11 @@ providers:
   wizzair:
     enabled: true
     max_workers: 1
-    request_delay_sec: 0.35
+    request_delay_sec: 0.9
+    request_jitter_sec: 0.35
+    rate_limit_backoff_sec: 25.0
+    max_rate_limit_retries: 2
+    max_rate_limit_pauses: 6
     timeout_sec: 15
     chunk_days: 40
   google_flights:
