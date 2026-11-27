@@ -87,6 +87,17 @@ class TestStateStore(unittest.TestCase):
             self.assertNotIn("2026-11-20T08", store.completed_slots)
             self.assertIn("2026-11-27T08", store.completed_slots)
 
+    def test_old_state_version_resets_cleanly(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            state_path = Path(tmpdir) / "seen_flights.json"
+            state_path.write_text(
+                '{"version": 1, "completed_slots": ["2026-11-27T08"], "offers": {"old": {"price_eur": 0.0}}}',
+                encoding="utf-8",
+            )
+            store = StateStore.load(state_path)
+            self.assertEqual(store.offers, {})
+            self.assertEqual(store.completed_slots, set())
+
 
 if __name__ == "__main__":
     unittest.main()

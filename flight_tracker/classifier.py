@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import date, datetime
 from urllib.parse import urlparse
 
 from flight_tracker.config import GoodTimesConfig
@@ -31,10 +31,23 @@ def is_official_airline_url(url: str, airline: str | None = None) -> bool:
     return any(host == d or host.endswith(f".{d}") for d in all_domains)
 
 
+def _all_leg_times_good(leg: FlightLeg, is_outbound: bool, cfg: GoodTimesConfig) -> bool:
+    """Return True if the leg's departure (and all same-day alternatives, if ambiguous) is good."""
+    checker = is_good_outbound if is_outbound else is_good_return
+    if not checker(leg.departure_dt, cfg):
+        return False
+    for alt_hhmm in leg.alt_departure_times:
+        hour, minute = (int(p) for p in alt_hhmm.split(":"))
+        alt_dt = datetime.combine(leg.departure_dt.date(), leg.departure_dt.time().replace(hour=hour, minute=minute))
+        if not checker(alt_dt, cfg):
+            return False
+    return True
+
+
 def classify_offer(offer: RoundTripOffer, cfg: GoodTimesConfig) -> DealCategory:
     """Classify an offer into VERY_GOOD or NORMAL based on outbound & return times."""
-    if is_good_outbound(offer.outbound.departure_dt, cfg) and is_good_return(
-        offer.inbound.departure_dt, cfg
+    if _all_leg_times_good(offer.outbound, True, cfg) and _all_leg_times_good(
+        offer.inbound, False, cfg
     ):
         return DealCategory.VERY_GOOD
     return DealCategory.NORMAL
@@ -70,8 +83,10 @@ def pair_mixed_carriers(
                 for i_leg in in_index[(dest, in_d)]:
                     if o_leg.airline.lower() == i_leg.airline.lower():
                         continue
+                    if o_leg.price_eur <= 0 or i_leg.price_eur <= 0:
+                        continue
                     total_eur = round(o_leg.price_eur + i_leg.price_eur, 2)
-                    if total_eur > max_price_eur:
+                    if total_eur <= 0 or total_eur > max_price_eur:
                         continue
                     dest_info = airports.get(dest) or AirportInfo(
                         iata=dest, name=dest, city=dest, country=""
@@ -114,7 +129,12 @@ def process_offers(
     deduped: dict[str, RoundTripOffer] = {}
 
     for offer in offers:
-        if offer.total_price_eur > max_price_eur:
+        if (
+            offer.outbound.price_eur <= 0
+            or offer.inbound.price_eur <= 0
+            or offer.total_price_eur <= 0
+            or offer.total_price_eur > max_price_eur
+        ):
             continue
         if not offer.booking_urls or not all(
             is_official_airline_url(url) for _, url in offer.booking_urls

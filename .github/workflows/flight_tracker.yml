@@ -45,9 +45,9 @@ jobs:
         uses: actions/cache/restore@v4
         with:
           path: data
-          key: sof-flight-state-${{ github.run_id }}
+          key: sof-flight-state-v2-${{ github.run_id }}
           restore-keys: |
-            sof-flight-state-
+            sof-flight-state-v2-
 
       - name: Run flight tracker
         env:
@@ -74,7 +74,7 @@ jobs:
         uses: actions/cache/save@v4
         with:
           path: data
-          key: sof-flight-state-${{ github.run_id }}
+          key: sof-flight-state-v2-${{ github.run_id }}
 
       - name: Upload HTML email preview (dry-run)
         if: ${{ inputs.dry_run }}

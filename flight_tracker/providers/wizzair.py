@@ -9,7 +9,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import date, datetime, timedelta
 
-from flight_tracker.schedule import is_good_outbound, is_good_return
 from flight_tracker.config import AppConfig, GoodTimesConfig
 from flight_tracker.currency import CurrencyConverter
 from flight_tracker.holidays_bg import count_workdays, trip_holiday_names
@@ -103,19 +102,13 @@ def _chunk_date_range(start_d: date, end_d: date, chunk_days: int) -> list[tuple
 
 def _pick_best_departure(
     dep_strings: list[str],
-    is_outbound: bool,
-    good_times: GoodTimesConfig,
 ) -> tuple[datetime, list[str]]:
-    """Choose the departure time matching good-time criteria (or earliest) and keep alternatives."""
+    """Return earliest departure datetime and any alternative departure times on the same day."""
     parsed = sorted(datetime.fromisoformat(s) for s in dep_strings)
     if len(parsed) == 1:
         return parsed[0], []
-
-    checker = is_good_outbound if is_outbound else is_good_return
-    preferred = [dt for dt in parsed if checker(dt, good_times)]
-    chosen = preferred[0] if preferred else parsed[0]
-    alts = [dt.strftime("%H:%M") for dt in parsed if dt != chosen]
-    return chosen, alts
+    alts = [dt.strftime("%H:%M") for dt in parsed[1:]]
+    return parsed[0], alts
 
 
 class WizzAirProvider(FlightProvider):
@@ -270,8 +263,10 @@ class WizzAirProvider(FlightProvider):
                 in_leg = in_by_dest_date.get((dest, in_d))
                 if not out_leg or not in_leg:
                     continue
+                if out_leg.price_eur <= 0 or in_leg.price_eur <= 0:
+                    continue
                 total_eur = round(out_leg.price_eur + in_leg.price_eur, 2)
-                if total_eur > config.max_price_eur:
+                if total_eur <= 0 or total_eur > config.max_price_eur:
                     continue
                 dest_info = airports[dest]
                 eff_hours = compute_effective_hours(out_leg.arrival_dt, in_leg.departure_dt, dest_info.timezone)
@@ -389,10 +384,12 @@ class WizzAirProvider(FlightProvider):
     ) -> list[FlightLeg]:
         legs: list[FlightLeg] = []
         for entry in entries:
+            if entry.get("priceType") != "price":
+                continue
             price_obj = entry.get("price") or {}
             amount = price_obj.get("amount")
             cur_code = price_obj.get("currencyCode")
-            if amount is None or not cur_code:
+            if amount is None or float(amount) <= 0 or not cur_code:
                 continue
 
             dep_strings = entry.get("departureDates") or []
@@ -400,10 +397,10 @@ class WizzAirProvider(FlightProvider):
                 continue
 
             price_eur = currency.to_eur(float(amount), str(cur_code))
-            if price_eur > max_price_eur:
+            if price_eur <= 0 or price_eur > max_price_eur:
                 continue
 
-            dep_dt, alt_times = _pick_best_departure(dep_strings, is_outbound, good_times)
+            dep_dt, alt_times = _pick_best_departure(dep_strings)
             origin_code = str(entry.get("departureStation") or "").upper()
             dest_code = str(entry.get("arrivalStation") or "").upper()
             dep_tz = ORIGIN_TIMEZONE if is_outbound else dest_info.timezone

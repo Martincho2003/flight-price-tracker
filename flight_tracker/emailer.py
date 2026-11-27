@@ -46,10 +46,10 @@ def _format_leg_line(leg: FlightLeg) -> str:
     fn_part = f" · {leg.flight_number}" if leg.flight_number else ""
     alt_part = ""
     if leg.alt_departure_times:
-        alt_part = f" [още часове: {', '.join(leg.alt_departure_times)}]"
+        alt_part = f" [още полети за деня: {', '.join(leg.alt_departure_times)} — цената е за най-евтиния]"
     return (
         f"{leg.origin} {dep_str} → {leg.destination} {arr_str}{dur_part}"
-        f" · {leg.airline}{fn_part}{alt_part}"
+        f" · {leg.airline}{fn_part} · {leg.price_eur:.2f} EUR{alt_part}"
     )
 
 

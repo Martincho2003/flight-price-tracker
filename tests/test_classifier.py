@@ -167,6 +167,35 @@ class TestClassifier(unittest.TestCase):
         self.assertEqual(mixed[0].total_price_eur, 44.98)
         self.assertEqual(len(mixed[0].booking_urls), 2)
 
+    def test_zero_price_and_ambiguous_multi_flight_classification(self) -> None:
+        zero_offer = _make_offer(
+            datetime(2026, 12, 4, 7, 0),
+            datetime(2026, 12, 6, 20, 0),
+            0.0,
+            self.ryanair_url,
+        )
+        self.assertEqual(process_offers([zero_offer], self.cfg, 50.0), [])
+
+        # Mixed return times [08:20, 21:50] -> NOT guaranteed late -> NORMAL
+        mixed_times = _make_offer(
+            datetime(2026, 12, 4, 6, 30),
+            datetime(2026, 12, 6, 8, 20),
+            35.0,
+            self.ryanair_url,
+        )
+        mixed_times.inbound.alt_departure_times = ["21:50"]
+        self.assertEqual(classify_offer(mixed_times, self.cfg), DealCategory.NORMAL)
+
+        # Both return times >= 17:00 ([18:30, 21:50]) -> VERY_GOOD
+        all_late = _make_offer(
+            datetime(2026, 12, 4, 6, 30),
+            datetime(2026, 12, 6, 18, 30),
+            35.0,
+            self.ryanair_url,
+        )
+        all_late.inbound.alt_departure_times = ["21:50"]
+        self.assertEqual(classify_offer(all_late, self.cfg), DealCategory.VERY_GOOD)
+
 
 if __name__ == "__main__":
     unittest.main()

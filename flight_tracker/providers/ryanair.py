@@ -207,6 +207,13 @@ class RyanairProvider(FlightProvider):
         for fare in payload.get("fares") or []:
             out_raw = fare.get("outbound") or {}
             in_raw = fare.get("inbound") or {}
+            if (
+                out_raw.get("unavailable")
+                or out_raw.get("soldOut")
+                or in_raw.get("unavailable")
+                or in_raw.get("soldOut")
+            ):
+                continue
             arr_ap = out_raw.get("arrivalAirport") or {}
             dest_iata = str(arr_ap.get("iataCode") or "").upper()
             if not dest_iata or dest_iata in excluded:
@@ -242,6 +249,9 @@ class RyanairProvider(FlightProvider):
                 )
             else:
                 total_eur = round(out_eur + in_eur, 2)
+
+            if out_orig <= 0 or in_orig <= 0 or out_eur <= 0 or in_eur <= 0 or total_eur <= 0:
+                continue
 
             out_dep = datetime.fromisoformat(out_raw["departureDate"])
             out_arr = datetime.fromisoformat(out_raw["arrivalDate"])

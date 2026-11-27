@@ -13,6 +13,8 @@ from flight_tracker.models import NotificationReason, RoundTripOffer
 
 logger = logging.getLogger(__name__)
 
+STATE_VERSION = 2
+
 
 @dataclass
 class StateStore:
@@ -29,6 +31,14 @@ class StateStore:
             return cls(path=path)
         try:
             raw = json.loads(path.read_text(encoding="utf-8"))
+            if raw.get("version") != STATE_VERSION:
+                logger.info(
+                    "State file %s has version %s (expected %s); resetting state.",
+                    path,
+                    raw.get("version"),
+                    STATE_VERSION,
+                )
+                return cls(path=path)
             slots = set(raw.get("completed_slots") or [])
             offers = dict(raw.get("offers") or {})
             return cls(path=path, completed_slots=slots, offers=offers)
@@ -40,7 +50,7 @@ class StateStore:
         """Persist current state to disk as formatted UTF-8 JSON."""
         self.path.parent.mkdir(parents=True, exist_ok=True)
         payload = {
-            "version": 1,
+            "version": STATE_VERSION,
             "completed_slots": sorted(self.completed_slots),
             "offers": self.offers,
         }
