@@ -45,6 +45,7 @@ class ScheduleConfig:
 
     timezone: str = "Europe/Sofia"
     target_hours: list[int] = field(default_factory=lambda: [8, 10, 18, 21])
+    early_window_minutes: int = 10
     delay_tolerance_minutes: int = 0
 
 
@@ -169,6 +170,7 @@ def load_config(config_path: str | Path = "config.yaml") -> AppConfig:
     schedule = ScheduleConfig(
         timezone=str(sched_raw.get("timezone", "Europe/Sofia")),
         target_hours=[int(h) for h in sched_raw.get("target_hours", [8, 10, 18, 21])],
+        early_window_minutes=int(sched_raw.get("early_window_minutes", 10)),
         delay_tolerance_minutes=int(sched_raw.get("delay_tolerance_minutes", 0)),
     )
 

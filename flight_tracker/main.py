@@ -93,6 +93,7 @@ def run(args: argparse.Namespace) -> int:
             tz_name=cfg.schedule.timezone,
             completed_slots=state.completed_slots,
             delay_tolerance_minutes=cfg.schedule.delay_tolerance_minutes,
+            early_window_minutes=cfg.schedule.early_window_minutes,
         )
         if not due:
             logger.info(

@@ -48,6 +48,7 @@ notifications:
 schedule:
   timezone: "Europe/Sofia"
   target_hours: [8, 10, 18, 21]
+  early_window_minutes: 10
   delay_tolerance_minutes: 0
 
 providers:

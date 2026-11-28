@@ -44,26 +44,29 @@ def should_run_now(
     tz_name: str,
     completed_slots: set[str],
     delay_tolerance_minutes: int = 0,
+    early_window_minutes: int = 10,
 ) -> tuple[bool, str | None]:
     """Check whether `now_utc` matches an uncompleted scheduled slot in `tz_name`.
 
-    Handles both exact-hour hits (e.g. 08:04 EET/EEST) and delayed GitHub Actions
-    cron starts that land early in the following hour (within `delay_tolerance_minutes`).
+    With `early_window_minutes=10`, a target hour H matches `[H-1:50 .. H:49]`,
+    allowing cron runs scheduled at `:56` (e.g. 07:56) or delayed up to `:49`
+    (e.g. 08:42) to resolve cleanly to `YYYY-MM-DDTHH` while ignoring wrong-DST slots.
     """
     if now_utc.tzinfo is None:
         now_utc = now_utc.replace(tzinfo=timezone.utc)
     local_dt = now_utc.astimezone(ZoneInfo(tz_name))
+    shifted_dt = local_dt + timedelta(minutes=early_window_minutes)
     targets = set(target_hours)
 
-    if local_dt.hour in targets:
-        slot_key = f"{local_dt.date().isoformat()}T{local_dt.hour:02d}"
+    if shifted_dt.hour in targets:
+        slot_key = f"{shifted_dt.date().isoformat()}T{shifted_dt.hour:02d}"
         if slot_key not in completed_slots:
             return True, slot_key
         return False, None
 
-    # Handle GitHub Actions cron delay spilling into the next hour
-    if delay_tolerance_minutes > 0 and local_dt.minute <= delay_tolerance_minutes:
-        prev_dt = local_dt - timedelta(hours=1)
+    # Handle GitHub Actions cron delay spilling past the shifted hour boundary
+    if delay_tolerance_minutes > 0 and shifted_dt.minute <= delay_tolerance_minutes:
+        prev_dt = shifted_dt - timedelta(hours=1)
         if prev_dt.hour in targets:
             prev_slot = f"{prev_dt.date().isoformat()}T{prev_dt.hour:02d}"
             if prev_slot not in completed_slots:

@@ -2,9 +2,9 @@ name: Weekend Flight Tracker (SOF)
 
 on:
   schedule:
-    # 08:00, 10:00, 18:00, 21:00 Europe/Sofia in both winter (UTC+2) and summer (UTC+3).
-    # The script verifies the exact local hour via ZoneInfo("Europe/Sofia") (--check-schedule).
-    - cron: "0 5,6,7,8,15,16,18,19 * * *"
+    # 07:56, 09:56, 17:56, 20:56 Europe/Sofia (4 min before 08, 10, 18, 21) in winter (UTC+2) and summer (UTC+3).
+    # Using :56 avoids top-of-hour (:00) GitHub Actions queue spikes; --check-schedule verifies the exact Sofia slot.
+    - cron: "56 4,5,6,7,14,15,17,18 * * *"
   workflow_dispatch:
     inputs:
       force_send:

@@ -81,6 +81,33 @@ class TestSchedule(unittest.TestCase):
         self.assertFalse(ok2)
         self.assertIsNone(slot2)
 
+    def test_early_56_schedule_winter_and_summer(self) -> None:
+        targets = [8, 10, 18, 21]
+        # Winter (EET = UTC+2): 05:56 UTC == 07:56 EET -> slot 08
+        ok, slot = should_run_now(datetime(2026, 1, 15, 5, 56, tzinfo=timezone.utc), targets, "Europe/Sofia", set())
+        self.assertTrue(ok)
+        self.assertEqual(slot, "2026-01-15T08")
+
+        # Winter wrong-DST cron (06:56 UTC == 08:56 EET -> shifted 09:06) -> skip
+        ok, slot = should_run_now(datetime(2026, 1, 15, 6, 56, tzinfo=timezone.utc), targets, "Europe/Sofia", set())
+        self.assertFalse(ok)
+        self.assertIsNone(slot)
+
+        # Summer (EEST = UTC+3): 04:56 UTC == 07:56 EEST -> slot 08
+        ok, slot = should_run_now(datetime(2026, 7, 15, 4, 56, tzinfo=timezone.utc), targets, "Europe/Sofia", set())
+        self.assertTrue(ok)
+        self.assertEqual(slot, "2026-07-15T08")
+
+        # Summer wrong-DST cron (05:56 UTC == 08:56 EEST -> shifted 09:06) -> skip
+        ok, slot = should_run_now(datetime(2026, 7, 15, 5, 56, tzinfo=timezone.utc), targets, "Europe/Sofia", set())
+        self.assertFalse(ok)
+        self.assertIsNone(slot)
+
+        # Delayed :56 cron landing at 08:42 EET (06:42 UTC) -> still matches slot 08
+        ok, slot = should_run_now(datetime(2026, 1, 15, 6, 42, tzinfo=timezone.utc), targets, "Europe/Sofia", set())
+        self.assertTrue(ok)
+        self.assertEqual(slot, "2026-01-15T08")
+
 
 if __name__ == "__main__":
     unittest.main()
